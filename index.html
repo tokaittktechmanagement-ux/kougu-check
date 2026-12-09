@@ -74,6 +74,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
  <input type="text" id="who" placeholder="例：山田" autocomplete="name">
  <label class="l" for="card">カード</label>
  <div class="cardbar"><select id="card"></select><button id="newCard" class="dark" style="flex:none">＋新しいカード</button></div>
+ <p class="hint">全部送り終わったカードは、送ってから1日たつと自動で消えます。</p>
 </section>
 
 <section class="pan" id="cardInfo">
@@ -89,6 +90,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
  <datalist id="places"></datalist>
  <label class="l" for="place2">持出時の場所（ちがうときだけ）</label>
  <input type="text" id="place2" list="places" placeholder="空けておくと「持込時と同じ」">
+ <label class="l" for="car">号車（メモ）</label>
+ <input type="text" id="car" placeholder="例：3（「3号車」になります）" autocomplete="off">
 </section>
 
 <section class="pan">
@@ -144,11 +147,17 @@ let armed=null,armT=0;
 
 function card(){return S.cards.find(c=>c.id===S.cur)}
 function newCard(from){
- const c={id:rid(),koji:from?from.koji:"",other:from?from.other:"",date:today(),shift:from?from.shift:"翌日",place:from?from.place:"",place2:"",items:[],made:Date.now()};
+ const c={id:rid(),koji:from?from.koji:"",other:from?from.other:"",date:today(),shift:from?from.shift:"翌日",place:from?from.place:"",place2:"",car:from?(from.car||""):"",items:[],made:Date.now()};
  S.cards.push(c);S.cur=c.id;save();return c;
 }
 function kojiLabel(c){if(c.koji==="other")return c.other||"（工事名なし）";const k=KOJI[+c.koji];return k?k[1]+(k[2]?"／"+k[2]:"")+(k[3]?"／"+k[3]:""):"（工事未選択）"}
-function cardLabel(c){return `${c.date.slice(5).replace("-","/")} ${c.shift} ${kojiLabel(c)}${c.place?" @"+c.place:""}`}
+function carText(c){const v=clean(c.car);return !v?"":/^[0-9０-９]+$/.test(v)?v+"号車":v}
+// カードの名前：日付・工事件名・作業・号車（あれば）
+function cardLabel(c){
+ const k=c.koji==="other"?null:KOJI[+c.koji];
+ const name=c.koji==="other"?(c.other||"（工事名なし）"):k?k[1]:"（工事未選択）";
+ return [c.date.slice(5).replace("-","/"),name,k?k[2]:"",carText(c)].filter(Boolean).join(" ");
+}
 
 function renderCards(){
  $("card").innerHTML=S.cards.slice().sort((a,b)=>b.made-a.made).map(c=>`<option value="${esc(c.id)}">${esc(cardLabel(c))}</option>`).join("");
@@ -160,7 +169,7 @@ function renderKojiSel(){
 }
 function renderInfo(){
  const c=card();$("koji").value=c.koji;$("kojiOther").value=c.other;$("kojiOther").style.display=c.koji==="other"?"block":"none";
- $("date").value=c.date;$("place").value=c.place;$("place2").value=c.place2;
+ $("date").value=c.date;$("place").value=c.place;$("place2").value=c.place2;$("car").value=c.car||"";
  [...$("shift").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===c.shift));
  const pl=new Set(S.cards.flatMap(x=>[x.place,x.place2]).filter(Boolean));$("places").innerHTML=[...pl].map(p=>`<option value="${esc(p)}">`).join("");
  const nm=new Set(S.cards.flatMap(x=>x.items.map(i=>i.name)));$("names").innerHTML=[...nm].map(p=>`<option value="${esc(p)}">`).join("");
@@ -187,7 +196,7 @@ function buildText(onlyNew){
  const k=c.koji==="other"?null:KOJI[+c.koji];
  const L=["【工具材料チェック】","カードID："+c.id,"種別："+(onlyNew?"追加":"新規"),
   "件名："+clean(k?k[1]:c.other),"作業："+clean(k?k[2]:""),"技セ："+clean(k?k[3]:""),"工事番号："+clean(k?k[0]:""),
-  "施工日："+c.date+" "+c.shift,"点検場所："+clean(c.place),"持出場所："+clean(c.place2),"入力者："+clean(S.who)];
+  "施工日："+c.date+" "+c.shift,"点検場所："+clean(c.place),"持出場所："+clean(c.place2),"号車："+carText(c),"入力者："+clean(S.who)];
  SECS.forEach(s=>{const x=its.filter(i=>i.sec===s.k);if(!x.length)return;L.push("■"+s.n);x.forEach(i=>L.push(clean(i.name)+"｜"+i.qty+"｜"+clean(i.unit)+"｜"+(i.out!=null?"持出"+i.out:"")+"｜#"+i.id))});
  L.push("【ここまで】");return {text:L.join("\n"),n:its.length};
 }
@@ -202,11 +211,24 @@ async function copy(onlyNew){
  if(!ok){ta.classList.add("show");ta.focus();ta.select();try{ok=document.execCommand("copy")}catch(e){}}
  $("sendHint").textContent=ok?`コピーしました（${n}品）。ラインワークスに貼って送ってください。`:"下の文を長押しして全部選び、コピーしてください。";
  if(ok)ta.classList.remove("show");
- if(await ask(`ラインワークスに送れた？\n「はい」を押すと、この${n}品を「送ったもの」にします。`)){c.items.forEach(i=>{if(!onlyNew||!i.sent)i.sent=true});save();renderList()}
+ if(await ask(`ラインワークスに送れた？\n「はい」を押すと、この${n}品を「送ったもの」にします。`)){c.items.forEach(i=>{if(!onlyNew||!i.sent)i.sent=true});if(c.items.every(i=>i.sent))c.sentAt=Date.now();save();renderList()}
+}
+
+// 全部送り終わって1日（24時間）たったカードと、品名なしで1日たったカードを消す
+function prune(){
+ const DAY=864e5,now=Date.now();let gone=null;
+ S.cards=S.cards.filter(c=>{
+  const keep=c.items.length
+   ?!(c.sentAt&&c.items.every(i=>i.sent)&&now-c.sentAt>=DAY)
+   :(c.id===S.cur||now-c.made<DAY);
+  if(!keep&&c.id===S.cur)gone=c;return keep});
+ if(gone||!card()){const rest=S.cards.slice().sort((a,b)=>b.made-a.made);if(rest.length)S.cur=rest[0].id;else newCard(gone)}
+ save();
 }
 
 renderKojiSel();renderUnits();
 $("who").value=S.who;
+prune();
 if(!card())newCard();
 render();
 
@@ -218,6 +240,7 @@ $("kojiOther").addEventListener("input",()=>{card().other=$("kojiOther").value;s
 $("date").addEventListener("change",()=>{card().date=$("date").value||today();save();renderCards()});
 $("place").addEventListener("input",()=>{card().place=$("place").value;save();renderCards()});
 $("place2").addEventListener("input",()=>{card().place2=$("place2").value;save()});
+$("car").addEventListener("input",()=>{card().car=$("car").value;save();renderCards()});
 $("shift").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;card().shift=b.dataset.v;save();render()});
 $("secs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.sec=b.dataset.k;save();renderSecs()});
 $("units").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.unit=b.dataset.u;save();renderUnits()});
