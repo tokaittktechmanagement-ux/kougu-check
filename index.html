@@ -36,6 +36,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .chips button[aria-pressed=true]{background:var(--sel);color:var(--selink);border-color:var(--sel);font-weight:600}
 .chips small{display:block;font-size:12px;opacity:.75;line-height:1}
 .sec button{min-height:56px}
+.namebar{display:flex;gap:8px}.namebar input{flex:1}
+#mic{flex:none;width:60px;min-height:46px;padding:0;display:grid;place-items:center}
+#mic[hidden]{display:none}
+#mic.on{background:var(--red);color:var(--redink);border-color:var(--red);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){#mic.on{animation:none}}
 .counter{display:grid;grid-template-columns:72px 1fr 72px;gap:8px;align-items:center;margin-top:12px}
 .num input{border:0;background:none;text-align:center;font-size:clamp(56px,18vw,88px);font-weight:800;line-height:1;width:100%;padding:0;min-height:0;font-variant-numeric:tabular-nums}
 .side{height:72px;font-size:28px}
@@ -98,7 +104,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
  <label class="l">どの欄？</label>
  <div class="chips sec" id="secs"></div>
  <label class="l" for="name">品名</label>
- <input type="text" id="name" placeholder="キーボードのマイクでしゃべってもOK" autocomplete="off" list="names">
+ <div class="namebar">
+  <input type="text" id="name" placeholder="文字で入れるか、右のマイクで言う" autocomplete="off" list="names">
+  <button id="mic" type="button" aria-label="声で入れる" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+ </div>
+ <p class="hint" id="micHint" hidden>マイクで「スパナ 3個」のように数まで言うと、数と単位も入ります。</p>
  <datalist id="names"></datalist>
  <label class="l">単位</label>
  <div class="chips" id="units"></div>
@@ -264,6 +274,44 @@ $("list").addEventListener("change",e=>{
  const inp=e.target.closest(".out");if(!inp)return;const it=card().items.find(i=>i.id===inp.closest(".it").dataset.id);
  if(it){it.out=inp.value===""?null:Math.max(0,+inp.value|0);it.sent=false;save();renderList()}
 });
+// マイク（声で品名を入れる）。使えないブラウザではボタンを出さない
+function kan2num(s){
+ const d={"〇":0,"零":0,"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9};
+ if(/^[0-9]+$/.test(s))return +s;
+ const m=s.match(/^([一二三四五六七八九]?)(十?)([〇零一二三四五六七八九]?)$/);if(!m||!s)return NaN;
+ if(!m[2])return m[1]?d[m[1]]:d[m[3]];
+ return (m[1]?d[m[1]]:1)*10+(m[3]?d[m[3]]:0);
+}
+function applyVoice(t){
+ t=t.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[。．.、,]+$/,"").trim();
+ // 「M16」「φ8」など品名の中の数は数量にしない（英字・記号のすぐあとの数字は品名のうち）
+ const m=t.match(/^(.*?[^A-Za-z0-9\-φΦ×xX.\s])[\s、,]*([0-9]+|[〇零一二三四五六七八九十]+)\s*(個|こ|本|ほん|台|だい|組|くみ|枚|まい|m|メートル|式|しき|巻|丁|セット)?$/);
+ const n=m?kan2num(m[2]):NaN;
+ if(m&&n>0){
+  const U={"こ":"個","ほん":"本","だい":"台","くみ":"組","まい":"枚","メートル":"m","しき":"式"};
+  $("name").value=m[1].trim();setQty(n);
+  const u=m[3]?(U[m[3]]||m[3]):null;
+  if(u&&UNITS.includes(u)){S.unit=u;save();renderUnits()}else $("name").dispatchEvent(new Event("change"));
+  msg(`「${m[1].trim()}」${n}${u||S.unit}。よければ「この品名を追加」`);
+ }else{$("name").value=t;$("name").dispatchEvent(new Event("change"));msg(`「${t}」。数を数えて「この品名を追加」`)}
+}
+{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(SR){
+  $("mic").hidden=false;$("micHint").hidden=false;let rec=null,got="";
+  $("mic").addEventListener("click",()=>{
+   if(rec){rec.stop();return}
+   rec=new SR();rec.lang="ja-JP";rec.interimResults=true;rec.continuous=false;got="";
+   $("mic").classList.add("on");$("mic").setAttribute("aria-label","聞いています（押すと止める）");msg("聞いています…");
+   rec.onresult=e=>{let t="";for(const r of e.results)t+=r[0].transcript;got=t;$("name").value=t;
+    if(e.results[e.results.length-1].isFinal){applyVoice(t);got=""}};
+   rec.onerror=e=>{msg(e.error==="not-allowed"||e.error==="service-not-allowed"?"マイクが使えません。スマホの設定でマイクを許可してください":e.error==="no-speech"?"声が聞こえませんでした":"うまく聞き取れませんでした")};
+   rec.onend=()=>{if(got)applyVoice(got);rec=null;$("mic").classList.remove("on");$("mic").setAttribute("aria-label","声で入れる")};
+   try{rec.start()}catch(e){rec=null;$("mic").classList.remove("on");msg("マイクを開けませんでした")}
+  });
+ }
+}
+
 $("copyAll").addEventListener("click",()=>copy(false));
 $("copyNew").addEventListener("click",()=>copy(true));
 }
