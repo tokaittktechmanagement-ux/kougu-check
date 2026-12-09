@@ -5,3 +5,9 @@
 - 開くアドレス：https://tokaittktechmanagement-ux.github.io/kougu-check/
 - 中身は index.html 1つだけ。入れたデータは各スマホの中にだけ保存される（ここには届かない）。
 - 元にしたファイル：01_仕事/工程管理/成果物/2026-12-09_工具材料チェック_作業員用.html
+
+## 直すとき・リストを変えるとき
+1. このフォルダ（Z:）の index.html を直す。
+2. `C:\Users\t-miz\Documents\kougu-check` にコピーして、そこで git commit → push する。
+   （Zは共有フォルダなので、gitがそこでは動かない。だから上げる用の置き場はCにある）
+3. 1〜2分でアドレスの中身が新しくなる。作業員さんは開きなおすだけ。
