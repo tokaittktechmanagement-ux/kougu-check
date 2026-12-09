@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工具材料チェック</title>
+<meta name="claude:search" content="工具・材料チェックカードに書く品名と数量を、スマホで数えながら入れていく入力画面。工事件名と施工日と点検場所を選び、欄をボタンで選んで、品名は文字か音声、数量は大きな＋1ボタンで数える。できたらコピーして連絡アプリに貼って送る。何枚もカードを持てて、あとから追加分だけ送ることもできる。数取り器、持ち物チェックリストのような道具。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 現場の道具。ことばは短く、指一本で迷わない
+   IDEA: 腰につける数取り器と、紙のチェックカード
+   PICTURE: 大きな数字と赤い＋1ボタン
+   COLOUR and TYPE: 鋼のグレー板・黒・警報の赤 / Noto Sans JP
+   LAYOUT: 1列。カード → 欄 → 品名 → 数 → 一覧 → 送る */
+:root{color-scheme:light dark;
+ --bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#22272b);--ink:light-dark(#111,#eef1f3);
+ --mut:light-dark(#5a636b,#9aa4ad);--line:light-dark(#b9c2c9,#3a4147);--red:#e8251a;--redink:#fff;
+ --sel:light-dark(#111,#eef1f3);--selink:light-dark(#fff,#111);--new:light-dark(#fff4d6,#3b3220)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px 16px 80px}
+h1{font-size:22px;line-height:1.2;margin:4px 0 12px;font-weight:800}
+h2{font-size:17px;margin:2px 0 8px}
+.pan{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label.l{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}label.l:first-child{margin-top:0}
+select,input,button,textarea{font:inherit;font-size:16px;color:inherit}
+select,input[type=text],input[type=date],input[type=number],textarea{width:100%;min-height:46px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+button{min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.dark{background:var(--sel);color:var(--selink);border-color:var(--sel);font-weight:600}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{flex:1 1 auto;padding:0 10px}
+.chips button[aria-pressed=true]{background:var(--sel);color:var(--selink);border-color:var(--sel);font-weight:600}
+.chips small{display:block;font-size:12px;opacity:.75;line-height:1}
+.sec button{min-height:56px}
+.counter{display:grid;grid-template-columns:72px 1fr 72px;gap:8px;align-items:center;margin-top:12px}
+.num input{border:0;background:none;text-align:center;font-size:clamp(56px,18vw,88px);font-weight:800;line-height:1;width:100%;padding:0;min-height:0;font-variant-numeric:tabular-nums}
+.side{height:72px;font-size:28px}
+.plus{width:100%;height:120px;margin-top:10px;background:var(--red);color:var(--redink);border:0;font-size:40px;font-weight:800;border-radius:16px}
+.plus:active{transform:scale(.98)}
+.add{width:100%;margin-top:10px;min-height:56px;font-size:18px}
+.msg{min-height:22px;font-size:14px;color:var(--red);margin:6px 0 0}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.grp h3{font-size:14px;color:var(--mut);margin:12px 0 4px;font-weight:600}
+.grp h3 em{font-style:normal;color:var(--red)}
+.it{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;padding:6px 4px;border-top:1px solid var(--line)}
+.it.unsent{background:var(--new);border-radius:6px}
+.it b{font-weight:600;overflow-wrap:anywhere}.it .u{color:var(--mut);font-size:13px}
+.it .q{width:52px;text-align:right;font-variant-numeric:tabular-nums}
+.it input{min-height:40px;width:60px;text-align:right;padding:4px 6px}
+.it button{min-height:40px;width:44px;padding:0}
+.it .del.arm{background:var(--red);color:var(--redink);border-color:var(--red);width:auto;padding:0 8px;font-size:13px}
+.head{display:grid;grid-template-columns:1fr 52px 60px 44px;gap:6px;font-size:12px;color:var(--mut);padding:0 4px}
+.head span{text-align:right}.head span:first-child{text-align:left}
+.empty{color:var(--mut);font-size:14px;padding:8px 0}
+.send{display:grid;gap:8px}
+.send button{min-height:56px;font-size:17px}
+textarea{min-height:160px;font-size:14px;display:none}textarea.show{display:block}
+.cardbar{display:flex;gap:8px}.cardbar select{flex:1}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);max-width:min(520px,92vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+@media (prefers-reduced-motion:reduce){.plus:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>工具・材料チェック</h1>
+
+<section class="pan">
+ <label class="l" for="who">入れる人の名前</label>
+ <input type="text" id="who" placeholder="例：山田" autocomplete="name">
+ <label class="l" for="card">カード</label>
+ <div class="cardbar"><select id="card"></select><button id="newCard" class="dark" style="flex:none">＋新しいカード</button></div>
+</section>
+
+<section class="pan" id="cardInfo">
+ <label class="l" for="koji">工事件名</label>
+ <select id="koji"></select>
+ <input type="text" id="kojiOther" placeholder="リストにない工事名を入れる" style="display:none;margin-top:8px">
+ <div class="row" style="margin-top:2px">
+  <div><label class="l" for="date">施工日</label><input type="date" id="date"></div>
+  <div><label class="l">時間帯</label><div class="chips" id="shift"><button data-v="翌日">翌日</button><button data-v="昼">昼</button></div></div>
+ </div>
+ <label class="l" for="place">点検場所（持込時）</label>
+ <input type="text" id="place" list="places" placeholder="例：米原保守基地">
+ <datalist id="places"></datalist>
+ <label class="l" for="place2">持出時の場所（ちがうときだけ）</label>
+ <input type="text" id="place2" list="places" placeholder="空けておくと「持込時と同じ」">
+</section>
+
+<section class="pan">
+ <label class="l">どの欄？</label>
+ <div class="chips sec" id="secs"></div>
+ <label class="l" for="name">品名</label>
+ <input type="text" id="name" placeholder="キーボードのマイクでしゃべってもOK" autocomplete="off" list="names">
+ <datalist id="names"></datalist>
+ <label class="l">単位</label>
+ <div class="chips" id="units"></div>
+ <div class="counter">
+  <button class="side" id="minus" aria-label="1へらす">−</button>
+  <div class="num"><input type="number" id="qty" inputmode="numeric" min="0" value="0" aria-label="数量"></div>
+  <button class="side" id="zero" style="font-size:15px">0に</button>
+ </div>
+ <button class="plus" id="plus">＋1</button>
+ <button class="add dark" id="add">この品名を追加</button>
+ <p class="msg" id="msg"></p>
+</section>
+
+<section class="pan">
+ <h2 id="listTitle">入れたもの</h2>
+ <div class="head"><span>品名</span><span>持込</span><span>持出</span><span></span></div>
+ <div id="list"></div>
+ <p class="hint">黄色はまだ送っていないもの。持出の数はあとから入れてもいい。</p>
+</section>
+
+<section class="pan send">
+ <h2>送る</h2>
+ <button class="dark" id="copyAll">全部コピー（はじめて送るとき）</button>
+ <button id="copyNew">追加分だけコピー</button>
+ <textarea id="out" readonly aria-label="送る文"></textarea>
+ <p class="hint" id="sendHint">コピーしたら、ラインワークスに貼って送ってください。</p>
+</section>
+
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button id="dlgYes" class="dark">はい</button><button id="dlgNo">いいえ</button></div></dialog>
+</main>
+
+<script>
+{
+const KOJI=[["25-Y-8001", "名古屋地区電気設備保安作業業務委託", "", "羽・米"], ["25-K-2019", "名古屋地区トロリ線検修", "", ""], ["25-K-2013", "名古屋地区電車線路設備検修", "", "羽島"], ["25-K-2013", "名古屋地区電車線路設備検修", "", "米原"], ["25-K-2012", "名古屋地区電車線支持物取替", "", ""], ["25-K-2020", "名古屋地区警報トロリ線システム改良", "", ""], ["25-K-2424", "羽島技セ電車線路設備修繕他", "金具取替", "羽島"], ["25-K-2424", "羽島技セ電車線路設備修繕他", "追締め", "羽島"], ["25-K-2525", "米原技セ電車線路設備修繕他", "金具取替", "米原"], ["25-K-2525", "米原技セ電車線路設備修繕他", "追締め", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "Tr張替", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "Tr張替", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "WTB", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "金具", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "金具", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "FB", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "FB", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "ラベル、がいしシール", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "ラベル、がいしシール", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "番号札", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "低架高", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "調整", "米原"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "接続箱", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "接地装置", "羽島"], ["25-K-2014", "名古屋地区電車線路設備修繕他（１）", "やぐら", "米原"], ["25-K-2015", "名古屋地区電車線路設備修繕他（２）", "CPW", "米原"], ["25-K-2015", "名古屋地区電車線路設備修繕他（２）", "バランサ監視", "羽島"], ["25-K-2015", "名古屋地区電車線路設備修繕他（２）", "バランサ監視", "米原"], ["25-K-2026", "名古屋地区電車線路設備改良", "HS　D", "羽島"], ["25-K-2026", "名古屋地区電車線路設備改良", "HS　268D", "米原"], ["25-K-2058", "大阪地区電車線路設備修繕他（Ｒ８）", "金具", "栗東"], ["25-K-2058", "大阪地区電車線路設備修繕他（Ｒ８）", "追締め", "栗東"], ["25-K-2058", "大阪地区電車線路設備修繕他（Ｒ８）", "番号札", "栗東"], ["", "大阪地区電車線路設備検修", "", "栗東"], ["", "大阪地区トロリ線システム改良", "", "栗東"], ["25-K-2151", "大阪地区電車線路設備取替（１）", "金具", "栗東"], ["25-K-2151", "大阪地区電車線路設備取替（１）", "がいし取替", "栗東"], ["25-K-2052", "大阪地区電車線路設備改良（Ｒ８）", "", "栗東"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "シリコン", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "昇降装置", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "忌避剤", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "がいし取替", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "ポリマ清掃", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "FW", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "やぐら", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "ダミー架線", "米原"], ["25-K-2018", "名古屋地区電車線路設備修繕他(５)", "支線", "米原"], ["25-Y-2029", "名古屋地区支障樹木伐採(２)", "", ""], ["26-Y-1512", "387k740m付近防草シート敷設", "", "米原"], ["26-Y-6014", "大府RSほか環境整備", "", ""]];
+const SECS=[{k:"tool",n:"工具持込",max:30},{k:"mat",n:"材料持込",max:10},{k:"rem",n:"撤去品持出",max:10},{k:"ttmp",n:"工具仮置き",max:6},{k:"mtmp",n:"材料仮置き",max:6},{k:"kas",n:"仮設金具",max:5}];
+const UNITS=["個","本","台","組","枚","m","式","巻","丁","セット"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const rid=()=>Date.now().toString(36).slice(-5)+Math.random().toString(36).slice(2,5);
+const clean=s=>String(s||"").replace(/[｜|\r\n]/g," ").trim();
+let S={who:"",cur:null,cards:[],sec:"tool",unit:"個"};
+try{const v=JSON.parse(localStorage.getItem("ttk_card")||"null");if(v&&Array.isArray(v.cards))S=Object.assign(S,v)}catch(e){}
+const save=()=>{try{localStorage.setItem("ttk_card",JSON.stringify(S))}catch(e){}};
+let armed=null,armT=0;
+
+function card(){return S.cards.find(c=>c.id===S.cur)}
+function newCard(from){
+ const c={id:rid(),koji:from?from.koji:"",other:from?from.other:"",date:today(),shift:from?from.shift:"翌日",place:from?from.place:"",place2:"",items:[],made:Date.now()};
+ S.cards.push(c);S.cur=c.id;save();return c;
+}
+function kojiLabel(c){if(c.koji==="other")return c.other||"（工事名なし）";const k=KOJI[+c.koji];return k?k[1]+(k[2]?"／"+k[2]:"")+(k[3]?"／"+k[3]:""):"（工事未選択）"}
+function cardLabel(c){return `${c.date.slice(5).replace("-","/")} ${c.shift} ${kojiLabel(c)}${c.place?" @"+c.place:""}`}
+
+function renderCards(){
+ $("card").innerHTML=S.cards.slice().sort((a,b)=>b.made-a.made).map(c=>`<option value="${esc(c.id)}">${esc(cardLabel(c))}</option>`).join("");
+ $("card").value=S.cur;
+}
+function renderKojiSel(){
+ const groups={};KOJI.forEach((k,i)=>{(groups[k[1]]=groups[k[1]]||[]).push(i)});
+ $("koji").innerHTML=`<option value="">— 選んでください —</option>`+Object.keys(groups).map(g=>`<optgroup label="${esc(g)}">`+groups[g].map(i=>{const k=KOJI[i];return `<option value="${i}">${esc(k[2]||k[1])}${k[3]?"（"+esc(k[3])+"）":""}</option>`}).join("")+`</optgroup>`).join("")+`<option value="other">リストにない工事</option>`;
+}
+function renderInfo(){
+ const c=card();$("koji").value=c.koji;$("kojiOther").value=c.other;$("kojiOther").style.display=c.koji==="other"?"block":"none";
+ $("date").value=c.date;$("place").value=c.place;$("place2").value=c.place2;
+ [...$("shift").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===c.shift));
+ const pl=new Set(S.cards.flatMap(x=>[x.place,x.place2]).filter(Boolean));$("places").innerHTML=[...pl].map(p=>`<option value="${esc(p)}">`).join("");
+ const nm=new Set(S.cards.flatMap(x=>x.items.map(i=>i.name)));$("names").innerHTML=[...nm].map(p=>`<option value="${esc(p)}">`).join("");
+}
+function renderSecs(){
+ const c=card();
+ $("secs").innerHTML=SECS.map(s=>{const n=c.items.filter(i=>i.sec===s.k).length;return `<button data-k="${s.k}" aria-pressed="${s.k===S.sec}">${s.n}<small>${n}/${s.max}</small></button>`}).join("");
+}
+function renderUnits(){$("units").innerHTML=UNITS.map(u=>`<button data-u="${esc(u)}" aria-pressed="${u===S.unit}">${esc(u)}</button>`).join("")}
+function renderList(){
+ const c=card();$("listTitle").textContent=`入れたもの（${c.items.length}品）`;
+ if(!c.items.length){$("list").innerHTML=`<p class="empty">まだありません</p>`;return}
+ $("list").innerHTML=SECS.map(s=>{const its=c.items.filter(i=>i.sec===s.k);if(!its.length)return"";
+  const over=its.length>s.max?` <em>${s.max}行をこえた分は2枚目に入ります</em>`:"";
+  return `<div class="grp"><h3>${s.n}（${its.length}/${s.max}）${over}</h3>`+its.map(i=>`<div class="it ${i.sent?"":"unsent"}" data-id="${esc(i.id)}"><span><b>${esc(i.name)}</b> <span class="u">${esc(i.unit)}</span></span><span class="q">${esc(i.qty)}</span><input type="number" inputmode="numeric" min="0" class="out" value="${i.out==null?"":esc(i.out)}" placeholder="—" aria-label="持出の数"><button class="del ${armed===i.id?"arm":""}" aria-label="消す">${armed===i.id?"消す？":"×"}</button></div>`).join("")+`</div>`}).join("");
+}
+function render(){renderCards();renderInfo();renderSecs();renderList()}
+function msg(t){$("msg").textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>$("msg").textContent="",4000)}
+function setQty(n){$("qty").value=Math.max(0,n|0)}
+function ask(text){return new Promise(r=>{const d=$("dlg");$("dlgText").textContent=text;const done=v=>{d.close();$("dlgYes").onclick=$("dlgNo").onclick=null;r(v)};$("dlgYes").onclick=()=>done(true);$("dlgNo").onclick=()=>done(false);try{d.showModal()}catch(e){r(true)}})}
+
+function buildText(onlyNew){
+ const c=card(),its=c.items.filter(i=>!onlyNew||!i.sent);
+ const k=c.koji==="other"?null:KOJI[+c.koji];
+ const L=["【工具材料チェック】","カードID："+c.id,"種別："+(onlyNew?"追加":"新規"),
+  "件名："+clean(k?k[1]:c.other),"作業："+clean(k?k[2]:""),"技セ："+clean(k?k[3]:""),"工事番号："+clean(k?k[0]:""),
+  "施工日："+c.date+" "+c.shift,"点検場所："+clean(c.place),"持出場所："+clean(c.place2),"入力者："+clean(S.who)];
+ SECS.forEach(s=>{const x=its.filter(i=>i.sec===s.k);if(!x.length)return;L.push("■"+s.n);x.forEach(i=>L.push(clean(i.name)+"｜"+i.qty+"｜"+clean(i.unit)+"｜"+(i.out!=null?"持出"+i.out:"")+"｜#"+i.id))});
+ L.push("【ここまで】");return {text:L.join("\n"),n:its.length};
+}
+async function copy(onlyNew){
+ const c=card();
+ if(!S.who.trim()){msg("名前を入れてください");$("who").focus();return}
+ if(!c.koji||(c.koji==="other"&&!c.other.trim())){msg("工事件名を選んでください");return}
+ const {text,n}=buildText(onlyNew);
+ if(!n){msg(onlyNew?"追加分はありません":"品名がまだありません");return}
+ const ta=$("out");ta.value=text;let ok=false;
+ try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
+ if(!ok){ta.classList.add("show");ta.focus();ta.select();try{ok=document.execCommand("copy")}catch(e){}}
+ $("sendHint").textContent=ok?`コピーしました（${n}品）。ラインワークスに貼って送ってください。`:"下の文を長押しして全部選び、コピーしてください。";
+ if(ok)ta.classList.remove("show");
+ if(await ask(`ラインワークスに送れた？\n「はい」を押すと、この${n}品を「送ったもの」にします。`)){c.items.forEach(i=>{if(!onlyNew||!i.sent)i.sent=true});save();renderList()}
+}
+
+renderKojiSel();renderUnits();
+$("who").value=S.who;
+if(!card())newCard();
+render();
+
+$("who").addEventListener("input",()=>{S.who=$("who").value;save()});
+$("card").addEventListener("change",()=>{S.cur=$("card").value;save();render()});
+$("newCard").addEventListener("click",()=>{newCard(card());render();msg("新しいカードにしました（件名と場所は前と同じ）")});
+$("koji").addEventListener("change",()=>{const c=card();c.koji=$("koji").value;save();render()});
+$("kojiOther").addEventListener("input",()=>{card().other=$("kojiOther").value;save();renderCards()});
+$("date").addEventListener("change",()=>{card().date=$("date").value||today();save();renderCards()});
+$("place").addEventListener("input",()=>{card().place=$("place").value;save();renderCards()});
+$("place2").addEventListener("input",()=>{card().place2=$("place2").value;save()});
+$("shift").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;card().shift=b.dataset.v;save();render()});
+$("secs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.sec=b.dataset.k;save();renderSecs()});
+$("units").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.unit=b.dataset.u;save();renderUnits()});
+$("name").addEventListener("change",()=>{const n=$("name").value.trim();const hit=S.cards.flatMap(c=>c.items).reverse().find(i=>i.name===n);if(hit&&UNITS.includes(hit.unit)){S.unit=hit.unit;renderUnits()}});
+$("plus").addEventListener("click",()=>{setQty(+$("qty").value+1);try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}});
+$("minus").addEventListener("click",()=>setQty(+$("qty").value-1));
+$("zero").addEventListener("click",()=>setQty(0));
+$("add").addEventListener("click",()=>{
+ const name=clean($("name").value),qty=+$("qty").value;
+ if(!name){msg("品名を入れてください");return}
+ if(!(qty>0)){msg("数量が0です");return}
+ card().items.push({id:rid(),sec:S.sec,name,unit:S.unit,qty,out:null,sent:false});save();
+ $("name").value="";setQty(0);msg("");renderSecs();renderList();renderInfo();
+});
+$("list").addEventListener("click",e=>{
+ const b=e.target.closest(".del");if(!b)return;const id=b.closest(".it").dataset.id;
+ if(armed!==id){armed=id;renderList();clearTimeout(armT);armT=setTimeout(()=>{armed=null;renderList()},4000);return}
+ armed=null;const c=card();c.items=c.items.filter(i=>i.id!==id);save();renderSecs();renderList();
+});
+$("list").addEventListener("change",e=>{
+ const inp=e.target.closest(".out");if(!inp)return;const it=card().items.find(i=>i.id===inp.closest(".it").dataset.id);
+ if(it){it.out=inp.value===""?null:Math.max(0,+inp.value|0);it.sent=false;save();renderList()}
+});
+$("copyAll").addEventListener("click",()=>copy(false));
+$("copyNew").addEventListener("click",()=>copy(true));
+}
+</script>
+</body>
+</html>
